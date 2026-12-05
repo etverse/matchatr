@@ -63,9 +63,28 @@ fit_polytomous <- function(fit) {
     termlabels = c(fit$exposure, conf_terms),
     response = fit$outcome
   )
-  # `trace = FALSE` silences multinom's iteration log; the outcome is already a
-  # reference-first factor (set in matcha()) so the baseline equation is correct.
-  model <- nnet::multinom(model_formula, data = fit$data, trace = FALSE)
+  # Tighten the likelihood convergence tolerance so saturated multinomial
+  # estimates agree with their closed-form odds ratios. Keep the two optimiser
+  # settings overridable through matcha() for callers who need different values.
+  multinom_args <- utils::modifyList(
+    list(trace = FALSE, reltol = 1e-15, maxit = 1000),
+    fit$details$multinom_control
+  )
+  model <- do.call(
+    nnet::multinom,
+    c(list(formula = model_formula, data = fit$data), multinom_args)
+  )
+  if (model$convergence != 0L) {
+    rlang::abort(
+      paste0(
+        "The polytomous multinomial model did not converge (code ",
+        model$convergence,
+        ")."
+      ),
+      class = c("matchatr_multinom_nonconvergence", "matchatr_error"),
+      call = fit$call
+    )
+  }
 
   # Because multinom never aliases, a confounder collinear with the exposure
   # silently halves the exposure coefficient instead of being dropped. Detect it

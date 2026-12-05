@@ -8,3 +8,5 @@ No version has been released yet. What the package does today:
 * Case-cohort data give Prentice, Self-Prentice, Lin-Ying and Borgan hazard ratios through `survival::cch`, with absolute risk; `surv_gcomp` reports marginal risk differences, risk ratios and restricted mean survival time differences by g-computation on the design's own weighted Cox model.
 * `ccw_gformula`, `ccw_ipw`, `ccw_aipw` and `ccw_tmle` report marginal risk differences, risk ratios and odds ratios from an unmatched or matched case-control sample with a known or estimated prevalence, using case-control weights; intervals come from the sandwich or influence-function variance or from a within-stratum bootstrap.
 * `two_phase()` declares a two-phase design, but no estimator is wired to it yet.
+
+The polytomous multinomial estimator now fits to a tighter likelihood tolerance and reports a classed error if the optimizer does not converge. `matcha()` accepts `multinom_control = list(reltol = ..., maxit = ...)` to override those settings.
