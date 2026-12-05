@@ -93,11 +93,9 @@ test_that("homogeneity chi-squared and pooled OR match the closed-form 2x2 Woolf
   denom <- as.numeric(t(ones) %*% vinv %*% ones)
   bc_cf <- as.numeric(t(ones) %*% vinv %*% c(b_a, b_b)) / denom
 
-  # The relative gap is bounded by multinom's optimiser tolerance (the saturated
-  # multinomial vcov equals the Woolf form only up to convergence).
-  expect_equal(h$homogeneity$statistic, chisq_cf, tolerance = 1e-2)
-  expect_equal(h$homogeneity$p.value, p_cf, tolerance = 1e-2)
-  expect_equal(h$homogeneity$common_or, exp(bc_cf), tolerance = 1e-3)
+  expect_lt(abs(h$homogeneity$statistic - chisq_cf) / abs(chisq_cf), 1e-6)
+  expect_lt(abs(h$homogeneity$p.value - p_cf) / abs(p_cf), 1e-6)
+  expect_lt(abs(h$homogeneity$common_or - exp(bc_cf)) / exp(bc_cf), 1e-6)
 
   # And the engine's exposure vcov sub-block IS the closed-form V.
   ex <- multinom_exposure_or(fit$model, "x")
@@ -141,8 +139,8 @@ test_that("the df = 2 homogeneity test matches the closed-form 4-group Woolf val
   chisq_cf <- as.numeric(t(cb) %*% solve(cmat %*% V %*% t(cmat)) %*% cb)
   p_cf <- stats::pchisq(chisq_cf, df = 2, lower.tail = FALSE)
 
-  expect_equal(h$homogeneity$statistic, chisq_cf, tolerance = 1e-2)
-  expect_equal(h$homogeneity$p.value, p_cf, tolerance = 1e-2)
+  expect_lt(abs(h$homogeneity$statistic - chisq_cf) / abs(chisq_cf), 1e-6)
+  expect_lt(abs(h$homogeneity$p.value - p_cf) / abs(p_cf), 1e-6)
 
   # Exact: the same statistic rebuilt from multinom's own 3x3 exposure vcov.
   res <- contrast(fit, type = "or")
@@ -187,7 +185,7 @@ test_that("the pooled OR and chi-squared are the GLS / Wald functionals of contr
 
 # ---- riskclustr external oracle (mlogit engine, independent codebase) --------
 
-test_that("the heterogeneity p-value matches riskclustr::eh_test_subtype", {
+test_that("the subtype odds ratios match riskclustr::eh_test_subtype", {
   skip_if_not_installed("riskclustr")
   # riskclustr codes the subtype variable as 0 = control, 1..M = subtypes, and
   # fits the multinomial via mlogit (a different engine), so agreement validates
@@ -216,23 +214,14 @@ test_that("the heterogeneity p-value matches riskclustr::eh_test_subtype", {
     factors = list("x"),
     data = as.data.frame(d)
   )
-  # riskclustr returns `eh_pval` as a one-row data.frame (column `p_het`, row
-  # named by the risk factor) and `beta` as a [risk factor x subtype] data.frame.
-  # Compare on the chi-squared scale (robust to the p-value magnitude): back out
-  # riskclustr's statistic from its heterogeneity p-value (df = M - 1 = 1).
-  chisq_oracle <- stats::qchisq(
-    oracle$eh_pval["x", "p_het"],
-    df = 1,
-    lower.tail = FALSE
-  )
-  expect_equal(h$homogeneity$statistic, chisq_oracle, tolerance = 1e-2)
-  # And the per-subtype log-ORs agree with riskclustr's mlogit fit (different
-  # engine), confirming the inputs to the test -- not just the test statistic.
+  # The per-subtype log-ORs agree with riskclustr's mlogit fit (a different
+  # engine). The homogeneity statistic is checked against its closed-form
+  # Woolf oracle above, which is more precise than riskclustr's default fit.
   res <- contrast(fit, type = "or")
-  expect_equal(
-    res$estimates$estimate,
-    unname(unlist(oracle$beta["x", ])),
-    tolerance = 1e-2
+  beta_oracle <- unname(unlist(oracle$beta["x", ]))
+  expect_lt(
+    max(abs(res$estimates$estimate - beta_oracle) / abs(beta_oracle)),
+    1e-6
   )
 })
 
@@ -326,7 +315,13 @@ test_that("a factor exposure reports a per-level homogeneity test vs a multinom 
 
   # Hand-built Wald on a raw multinom: the xflo coefficients for caseA/caseB and
   # their vcov sub-block. matcha fits the same formula, so this is exact.
-  oracle <- nnet::multinom(g ~ xf + age, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ xf + age,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   b <- c(coef(oracle)["caseA", "xflo"], coef(oracle)["caseB", "xflo"])
   vc <- vcov(oracle)
   nm <- c("caseA:xflo", "caseB:xflo")
@@ -381,7 +376,13 @@ test_that("a 3-level factor exposure tests each level separately (multi-column s
 
   # Each column's statistic equals a hand-built Wald on the SAME-named multinom
   # coefficients -- pins the per-column regrouping to the exact subtype pair.
-  oracle <- nnet::multinom(g ~ xf3, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ xf3,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   vc <- vcov(oracle)
   cmat <- matrix(c(1, -1), nrow = 1)
   for (lv in c("xf3b", "xf3c")) {

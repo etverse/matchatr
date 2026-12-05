@@ -61,6 +61,10 @@
 #'   It must name one of the observed groups; when `NULL` the first factor level
 #'   (or the first level in sorted order, for a character outcome) is used.
 #'   Supplying it for a non-polytomous estimator is an error. Defaults to `NULL`.
+#' @param multinom_control Optional named list of `reltol` and/or `maxit` values
+#'   passed to [nnet::multinom()] for `estimator = "polytomous"`. Defaults to
+#'   `list()`, which uses `reltol = 1e-15` and `maxit = 1000` for convergence to
+#'   the multinomial likelihood. Supplying it for another estimator is an error.
 #' @param dist `NULL` or a character scalar naming the parametric baseline for
 #'   `estimator = "ipw_aft"`: one of `"weibull"` (the default), `"exponential"`,
 #'   `"lognormal"`, or `"loglogistic"`. All four are accelerated failure time
@@ -73,7 +77,7 @@
 #' @returns A `matchatr_fit` object: a list with the validated specification
 #'   (`data`, `outcome`, `exposure`, `confounders`, `design`, `estimator`,
 #'   `engine`, `effect_modifier`), a `details` list (resolved engine, weighting
-#'   scheme, reserved
+#'   scheme, multinomial convergence settings, reserved
 #'   variance / weight slots, case and control counts), and the originating
 #'   `call`. The `model` slot holds the fitted estimation object for an
 #'   implemented engine, or `NULL` otherwise.
@@ -118,7 +122,8 @@ matcha <- function(
   model_fn = NULL,
   effect_modifier = NULL,
   reference = NULL,
-  dist = NULL
+  dist = NULL,
+  multinom_control = list()
 ) {
   # Record the user's call so the fit can echo it in print().
   call <- match.call()
@@ -211,6 +216,25 @@ matcha <- function(
   }
   check_string(estimator)
   routing <- resolve_engine(design$type, estimator)
+
+  if (
+    !is.list(multinom_control) ||
+      (length(multinom_control) > 0L &&
+        (is.null(names(multinom_control)) ||
+          any(!names(multinom_control) %in% c("reltol", "maxit")) ||
+          anyDuplicated(names(multinom_control)) > 0L))
+  ) {
+    rlang::abort(
+      "`multinom_control` must be a named list containing only `reltol` and/or `maxit`.",
+      class = c("matchatr_bad_input", "matchatr_error")
+    )
+  }
+  if (length(multinom_control) > 0L && !identical(routing$engine, "multinom")) {
+    rlang::abort(
+      "`multinom_control` is only used by the polytomous estimator.",
+      class = c("matchatr_bad_input", "matchatr_error")
+    )
+  }
 
   # Effect modification is the `exposure x modifier` interaction in the
   # conditional logistic model: validate the modifier (categorical, distinct
@@ -389,7 +413,8 @@ matcha <- function(
         if (is.null(dist)) "weibull" else dist
       } else {
         NULL
-      }
+      },
+      multinom_control = multinom_control
     ),
     outcome_details
   )

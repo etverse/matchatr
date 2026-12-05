@@ -40,10 +40,12 @@ test_that("saturated multinomial OR == closed-form 2x2 Woolf odds ratio", {
   }
   oa <- woolf(60, 40)
   ob <- woolf(30, 70)
+  log_or <- c(log(oa$or), log(ob$or))
 
   # contrasts are returned in subtype order (caseA, caseB).
   expect_equal(res$contrasts$comparison, c("caseA: x", "caseB: x"))
   expect_equal(res$contrasts$estimate, c(oa$or, ob$or), tolerance = 1e-4)
+  expect_lt(max(abs(res$estimates$estimate - log_or) / abs(log_or)), 1e-6)
   # The log-scale SE lives in $estimates (the reconstructable one); pin it to the
   # Woolf variance, an oracle independent of multinom's information matrix.
   expect_equal(res$estimates$se, c(oa$se_log, ob$se_log), tolerance = 1e-4)
@@ -95,7 +97,13 @@ test_that("matcha forwards nnet::multinom coefficients and variance exactly", {
     estimator = "polytomous"
   )
   # Hand-built oracle: the same formula on the same reference-first factor.
-  oracle <- nnet::multinom(g ~ x + age, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ x + age,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   expect_equal(unname(coef(fit$model)), unname(coef(oracle)), tolerance = 1e-6)
   expect_equal(unname(vcov(fit$model)), unname(vcov(oracle)), tolerance = 1e-6)
 
@@ -127,7 +135,13 @@ test_that("continuous exposure reports a per-unit subtype OR vs multinom", {
     confounders = ~x,
     estimator = "polytomous"
   )
-  oracle <- nnet::multinom(g ~ age + x, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ age + x,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   res <- contrast(fit, type = "or")
   cf <- coef(oracle)
   expect_equal(
@@ -151,7 +165,13 @@ test_that("factor exposure reports per-level subtype ORs vs multinom", {
   res <- contrast(fit, type = "or")
   # "hi" is the alphabetical reference, so each comparison is the "lo" level.
   expect_equal(res$contrasts$comparison, c("caseA: xflo", "caseB: xflo"))
-  oracle <- nnet::multinom(g ~ xf + age, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ xf + age,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   cf <- coef(oracle)
   expect_equal(
     res$estimates$estimate,
@@ -179,7 +199,13 @@ test_that("reference choice sets the baseline and matches a releveled multinom",
   # default-reference fit is which group is the baseline).
   d2 <- d
   d2$g <- stats::relevel(d2$g, ref = "caseA")
-  oracle <- nnet::multinom(g ~ x, data = d2, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ x,
+    data = d2,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   expect_equal(unname(coef(fit$model)), unname(coef(oracle)), tolerance = 1e-6)
   # The two non-reference equations are now control and caseB.
   expect_setequal(rownames(coef(fit$model)), c("control", "caseB"))
@@ -243,7 +269,13 @@ test_that("tidy() returns a per-equation table with a y.level column", {
   expect_equal(nrow(td), 6L)
   expect_setequal(unique(td$y.level), c("caseA", "caseB"))
   # Exponentiated estimate equals exp(multinom coef) for the exposure rows.
-  oracle <- nnet::multinom(g ~ x + age, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ x + age,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   xrow <- td[td$term == "x" & td$y.level == "caseA", ]
   expect_equal(xrow$estimate, exp(coef(oracle)["caseA", "x"]), tolerance = 1e-6)
 })
@@ -378,7 +410,13 @@ test_that("an exposure collinear with a confounder is unestimable", {
     estimator = "polytomous"
   )
   res <- contrast(fit, type = "or")
-  oracle <- nnet::multinom(g ~ x + z1 + z2, data = d, trace = FALSE)
+  oracle <- nnet::multinom(
+    g ~ x + z1 + z2,
+    data = d,
+    trace = FALSE,
+    reltol = 1e-15,
+    maxit = 1000
+  )
   cf <- coef(oracle)
   expect_equal(
     res$estimates$estimate,
@@ -491,6 +529,22 @@ test_that("polytomous routes to the multinom engine with an OR default", {
   expect_identical(routing$outcome_kind, "polytomous")
   expect_false(routing$conditional)
   expect_identical(default_contrast_type("multinom"), "or")
+})
+
+test_that("nonconverged multinomial fits raise a classed error", {
+  d <- make_3group_table()
+  expect_error(
+    matcha(
+      d,
+      outcome = "g",
+      exposure = "x",
+      design = unmatched_cc(),
+      estimator = "polytomous",
+      reference = "control",
+      multinom_control = list(maxit = 1)
+    ),
+    class = "matchatr_multinom_nonconvergence"
+  )
 })
 
 test_that("the result vcov is the selected, symmetric exposure submatrix", {

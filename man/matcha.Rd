@@ -14,7 +14,8 @@ matcha(
   model_fn = NULL,
   effect_modifier = NULL,
   reference = NULL,
-  dist = NULL
+  dist = NULL,
+  multinom_control = list()
 )
 }
 \arguments{
@@ -75,12 +76,17 @@ models, so \code{contrast(type = "af")} reports the same time-ratio estimand
 survival-curve shape used by \code{\link[=absolute_risk]{absolute_risk()}}). \code{"weibull"} and
 \code{"exponential"} are additionally proportional-hazards. Supplying it for a
 non-AFT estimator is an error. Defaults to \code{NULL} (Weibull).}
+
+\item{multinom_control}{Optional named list of \code{reltol} and/or \code{maxit} values
+passed to \code{\link[nnet:multinom]{nnet::multinom()}} for \code{estimator = "polytomous"}. Defaults to
+\code{list()}, which uses \code{reltol = 1e-15} and \code{maxit = 1000} for convergence to
+the multinomial likelihood. Supplying it for another estimator is an error.}
 }
 \value{
 A \code{matchatr_fit} object: a list with the validated specification
 (\code{data}, \code{outcome}, \code{exposure}, \code{confounders}, \code{design}, \code{estimator},
 \code{engine}, \code{effect_modifier}), a \code{details} list (resolved engine, weighting
-scheme, reserved
+scheme, multinomial convergence settings, reserved
 variance / weight slots, case and control counts), and the originating
 \code{call}. The \code{model} slot holds the fitted estimation object for an
 implemented engine, or \code{NULL} otherwise.
